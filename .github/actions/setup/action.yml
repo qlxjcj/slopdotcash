@@ -86,7 +86,17 @@ runs:
         chmod 0755 "$target"
         "$target" --version
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends z3 libcurl4-openssl-dev
+        if ! sudo apt-get install -y --no-install-recommends z3 libcurl4-openssl-dev; then
+          # Some hosted runners ship without the Ubuntu archive sources, so apt cannot
+          # see z3. Install the pinned Z3 release binary instead; libcurl4-openssl-dev
+          # is only needed to build the pinned merge Git, which has its own cache.
+          echo "apt install failed on this runner; falling back to the Z3 release binary"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/z3.zip" "https://github.com/Z3Prover/z3/releases/download/z3-4.13.4/z3-4.13.4-x64-glibc-2.35.zip"
+          python3 -c "import zipfile; zipfile.ZipFile('$RUNNER_TEMP/z3.zip').extractall('$RUNNER_TEMP/z3-dist')"
+          z3bin="$(find "$RUNNER_TEMP/z3-dist" -type f -name z3 | head -n 1)"
+          chmod 0755 "$z3bin"
+          sudo install -m 755 "$z3bin" /usr/local/bin/z3
+        fi
         z3 --version
         forge --version
     - name: Check Rust and Python 3
